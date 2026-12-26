@@ -1,12 +1,14 @@
 # Vehicle Digital Twin
 
-[![Tests](https://github.com/Ykpern/vehicle-digital-twin/actions/workflows/tests.yml/badge.svg)](https://github.com/Ykpern/vehicle-digital-twin/actions/workflows/tests.yml)
-
 The project represents a vehicle as a simple one-dimensional physical model. Acceleration events update its position, speed and energy so physical bookkeeping can be inspected step by step.
 
-## How it works
+[![Tests](https://github.com/Ykpern/vehicle-digital-twin/actions/workflows/tests.yml/badge.svg)](https://github.com/Ykpern/vehicle-digital-twin/actions/workflows/tests.yml)
+
+## State update and energy balance
 
 The twin replays acceleration and duration events. The independent energy balance integrates a segment's average velocity over its movement time and computes kinetic energy changes as traction or braking. It stops further backward acceleration at zero speed and checks the mechanical energy residual.
+
+The segment's travel uses average velocity while the energy audit uses the kinetic-energy difference. Stopping at zero speed avoids treating continued braking as backward motion; rolling resistance and real drivetrain losses are not modeled.
 
 ### Mechanical energy balance
 
@@ -33,39 +35,21 @@ flowchart TD
     L --> N["Distance, energy and state trace"]
 ```
 
-## Getting started
+### Source paths
 
-**Requirements:** Python 3.12 (CI version). The repository has no third-party package installation step.
+| Module | Responsibility | Code entry points |
+| --- | --- | --- |
+| [`vehicle_dynamics.py`](vehicle_dynamics.py) | Simulate velocity and position | `Twin` |
+| [`twin_simulation.py`](twin_simulation.py) | Motion and energy trace (scenario orchestration) | `base_run`, `run` |
+| [`energy_balance.py`](energy_balance.py) | Calculate mechanical energy balance | `analyze` |
 
-```sh
-git clone https://github.com/Ykpern/vehicle-digital-twin.git
-cd vehicle-digital-twin
-```
+## Accelerate, coast, then brake
 
-Run the complete example without starting a server:
-
-```sh
-python report_cli.py --input examples/scenario.json --output report.json
-```
-
-For the interactive workbench, start the local service:
-
-```sh
-python server.py --port 8000
-```
-
-Visit <http://127.0.0.1:8000>. The page loads a sample scenario, lets you edit its JSON, sends it to the local workflow and displays the returned report. Use the export feature to save a JSON result.
-
-## Input and sample results
+A 1,000 kg virtual vehicle accelerates for two seconds, coasts for two and then brakes for one. The scenario travels 14 m; the balance records 8,000 J of traction and a zero mechanical energy residual.
 
 `mass_kg` defines the simulated mass; `events` provides acceleration and seconds for each time interval.
 
-| Field | Shape in the fixture |
-| --- | --- |
-| `mass_kg` | integer |
-| `events` | array (3 items; object) |
-
-The shipped input in `examples/scenario.json` is reproduced below.
+Input from [`examples/scenario.json`](examples/scenario.json):
 
 ```json
 {
@@ -87,79 +71,42 @@ The shipped input in `examples/scenario.json` is reproduced below.
 }
 ```
 
-### What to look for in the report
-
-The values below come from an actual local run of the shipped fixture. Arrays and long objects are summarized where necessary; the full command output contains every field. Timings, random IDs or platform-dependent measurements can vary.
-
-| Result field | Meaning | Sample result |
+| Measurement | Result | Report field |
 | --- | --- | --- |
-| `distance_m` | Core travelled distance | `14.0` |
-| `engineering_analysis.traction_j` | Positive kinetic energy change | `8000.0` |
-| `engineering_analysis.energy_residual_j` | Energy-balance residual in joules | `0.0` |
+| Core travelled distance | `14.0` | `distance_m` |
+| Positive kinetic energy change | `8000.0` | `engineering_analysis.traction_j` |
+| Energy-balance residual in joules | `0.0` | `engineering_analysis.energy_residual_j` |
 
-The `engineering_analysis` section comes from `energy_balance.py`. It uses the assumptions described in the implementation notes above.
+## Reproduce the simulation
 
-### Experiment
+**Runtime:** Python 3.12; no external Python packages required.
+
+```sh
+git clone https://github.com/Ykpern/vehicle-digital-twin.git
+cd vehicle-digital-twin
+python report_cli.py --input examples/scenario.json --output report.json
+```
+
+The report prints to stdout; `--output` also saves JSON.
+
+## Explore a different input
 
 Modify mass without changing acceleration and examine how distance stays related to motion while mechanical energy changes.
 
-## Repository map
+## Model assumptions and limits
 
-| File or directory | Responsibility |
-| --- | --- |
-| [`vehicle_dynamics.py`](vehicle_dynamics.py) | Simulate velocity and position. |
-| [`twin_simulation.py`](twin_simulation.py) | Parse the current scenario and assemble the primary and independent reports. |
-| [`energy_balance.py`](energy_balance.py) | Calculate mechanical energy balance. |
-| [`examples/scenario.json`](examples/scenario.json) | Reproducible input used by the report and tests. |
-| `report_cli.py` | Offline JSON entry point, validation and optional atomic report output. |
-| `server.py` | Loopback HTTP API and static workbench assets. |
-| `client.py` | Local HTTP client with JSON responses and structured errors. |
-| `batch_runner.py` / `examples/batch.json` | Bounded concurrent execution and its runnable input. |
-| `dashboard/` | HTML, CSS and JavaScript for the scenario editor and report view. |
-| `test_*` | Standalone core tests plus scenario, analysis and integration verification. |
-| `.github/workflows/tests.yml` | CI commands for the repository. |
+The model neglects drag, gradients, powertrain losses, tyre behaviour and many real dynamics. It is not an operational digital twin.
 
-## Local API and batch execution
+## Algorithm verification
 
-The service listens on loopback; it is for development rather than public deployment. While the server is running, the Python client can execute the same scenario through HTTP:
-
-```sh
-python client.py --port 8000 --input examples/scenario.json --output report.json
-```
-
-| Method | Endpoint | Behavior |
-| --- | --- | --- |
-| `GET` | `/api/info` | Project title and request-size metadata. |
-| `GET` | `/api/scenario` | Complete sample scenario. |
-| `POST` | `/api/run` | Accept one JSON scenario and return its report. |
-| `POST` | `/api/batch` | Accept `{ "items": [...], "workers": 2 }` and return ordered per-scenario results. |
-
-Example of an equivalent request in PowerShell (with the server running):
-
-```powershell
-curl.exe -s -H "Content-Type: application/json" --data-binary "@examples/scenario.json" http://127.0.0.1:8000/api/run
-```
-
-Run several scenarios locally without HTTP:
-
-```sh
-python batch_runner.py examples/batch.json --workers 2
-```
-
-Each batch entry includes a unique ID and a scenario object. The batch runner accepts up to sixteen scenarios and four workers, preserves input order, isolates invalid entries and includes a SHA-256 fingerprint of each successful input. No report is written unless an output path is explicitly requested.
-
-## Tests
-
-The scenario and `energy_balance.py` tests check sample-specific behavior, the merged report and preservation of the input. Server and client tests make real loopback HTTP requests; the batch tests cover bounded execution, order and failure isolation.
-
-A regression check from [`test_energy_balance.py`](test_energy_balance.py) pins the following sample expectations (excerpt):
+[`test_energy_balance.py`](test_energy_balance.py) checks the sample invariants, including:
 
 ```python
 self.assertEqual(report['energy_residual_j'], 0)
 self.assertEqual(report['states'][-1]['speed_ms'], 0)
 ```
 
-Run the same standalone test scripts configured in GitHub Actions:
+Commands in [GitHub Actions](.github/workflows/tests.yml):
 
 ```sh
 python test_vehicle_dynamics.py
@@ -170,6 +117,34 @@ python test_client.py
 python test_batch_runner.py
 ```
 
-## Scope and trade-offs
+<details>
+<summary>Interactive replay — optional local interfaces</summary>
 
-The model neglects drag, gradients, powertrain losses, tyre behaviour and many real dynamics. It is not an operational digital twin.
+[`server.py`](server.py) and [`dashboard/`](dashboard/) provide the local editor:
+
+```sh
+python server.py --port 8000
+```
+
+Open <http://127.0.0.1:8000>; edit, run and export JSON.
+
+In another terminal, run the [client](client.py) or [batch runner](batch_runner.py):
+
+```sh
+python client.py --port 8000 --input examples/scenario.json --output report.json
+python batch_runner.py examples/batch.json --workers 2
+```
+
+- Read: `GET /api/info`, `GET /api/scenario`
+- Execute: `POST /api/run`, `POST /api/batch` (body: `{"items": [...], "workers": 2}`)
+- Batch: ID + scenario per entry; 16 items, 4 workers maximum. Ordered results, isolated failures, successful-input SHA-256 fingerprints.
+
+Raw HTTP request in PowerShell:
+
+```powershell
+curl.exe -s -H "Content-Type: application/json" --data-binary "@examples/scenario.json" http://127.0.0.1:8000/api/run
+```
+
+These interfaces bind to loopback for local experimentation.
+
+</details>
