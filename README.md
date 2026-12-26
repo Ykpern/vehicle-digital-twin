@@ -8,20 +8,30 @@ The project represents a vehicle as a simple one-dimensional physical model. Acc
 
 The twin replays acceleration and duration events. The independent energy balance integrates a segment's average velocity over its movement time and computes kinetic energy changes as traction or braking. It stops further backward acceleration at zero speed and checks the mechanical energy residual.
 
+### Mechanical energy balance
+
+The independent simulation advances motion under each acceleration event, clamps stopping time and verifies the kinetic-energy balance.
+
 ```mermaid
 flowchart TD
-    A["Mass and acceleration events"]
-    B["Simulate velocity and position"]
-    C["Calculate mechanical energy balance"]
-    D["Motion and energy trace"]
-    A --> B
-    A --> C
-    B --> D
-    C --> D
-    D --> E["CLI or local HTTP response"]
+    A["Initial mass, zero speed and position"] --> B{"Next acceleration interval?"}
+    B -->|No| L["Compute energy residual"]
+    B -->|Yes| C{"Deceleration?"}
+    C -->|Yes| D["Limit movement time to time until stopped"]
+    C -->|No| E["Use full interval"]
+    D --> F["Calculate nonnegative next speed"]
+    E --> F
+    F --> G["Integrate distance using mean velocity"]
+    F --> H["Calculate kinetic energy difference"]
+    H --> I{"Positive energy difference?"}
+    I -->|Yes| J["Accumulate traction energy"]
+    I -->|No| K["Accumulate braking energy"]
+    G --> M["Store state for interval"]
+    J --> M
+    K --> M
+    M --> B
+    L --> N["Distance, energy and state trace"]
 ```
-
-The two branches use the same input. `energy_balance.py` contributes its own findings to the report assembled by `twin_simulation.py`, so the results can be inspected side by side.
 
 ## Getting started
 
