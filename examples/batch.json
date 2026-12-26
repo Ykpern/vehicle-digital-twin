@@ -1,0 +1,42 @@
+[
+  {
+    "id": "baseline",
+    "scenario": {
+      "mass_kg": 1000,
+      "events": [
+        {
+          "acceleration": 2,
+          "seconds": 2
+        },
+        {
+          "acceleration": 0,
+          "seconds": 2
+        },
+        {
+          "acceleration": -4,
+          "seconds": 1
+        }
+      ]
+    }
+  },
+  {
+    "id": "repeat",
+    "scenario": {
+      "mass_kg": 1000,
+      "events": [
+        {
+          "acceleration": 2,
+          "seconds": 2
+        },
+        {
+          "acceleration": 0,
+          "seconds": 2
+        },
+        {
+          "acceleration": -4,
+          "seconds": 1
+        }
+      ]
+    }
+  }
+]
